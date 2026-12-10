@@ -4,19 +4,19 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-  {
-    "source": "/api/mp/:path*",
-    "destination": "/api/mp?__mp_path=:path*"
-  },
-  {
-    "source": "/api/:path*",
-    "destination": "/api/mp?__mp_invalid_api=:path*"
-  },
-  {
-    "source": "/:route(maps|tracks|career|championship|championships|garage|customize|multiplayer|friends|settings|options|profile)/?",
-    "destination": "/index.html"
-  }
-],
+    {
+      "source": "/api/mp/:path*",
+      "destination": "/api/mp?__mp_path=:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/mp?__mp_invalid_api=:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",
