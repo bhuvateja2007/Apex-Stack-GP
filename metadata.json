@@ -1,0 +1,8 @@
+{
+  "name": "Apex Stack GP — 2.5D Pixel-Art Racing",
+  "description": "A real-time 2.5D sprite-stacked pixel-art racing game featuring layered multi-slice vehicles, continuous spline racing circuits, drift physics, and competitive AI opponents.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

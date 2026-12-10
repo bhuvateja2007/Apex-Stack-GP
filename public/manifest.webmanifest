@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Apex Stack GP — 2.5D Pixel-Art Racing",
+  "short_name": "ApexStackGP",
+  "description": "Real-time 2.5D sprite-stacked pixel-art racing with 8 circuits, 6-series career mode, and online multiplayer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
