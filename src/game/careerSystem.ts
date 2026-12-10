@@ -1,3 +1,4 @@
+import { normalizeCameraMode } from './cameraSystem';
 import { TRACKS } from './trackSystem';
 import {
   CareerEvent,
@@ -414,10 +415,15 @@ export function createDefaultPlayerProfile(): PlayerProfile {
     settings: {
       aiDifficulty: 'pro',
       weatherParticles: true,
-      cameraMode: 'oblique_360',
+      cameraMode: 'mirror_view',
       graphicsQuality: 'high',
       ...DEFAULT_CONTROL_SETTINGS,
       tutorialCompleted: false,
+      masterVolume: 0.8,
+      musicVolume: 0.7,
+      vehicleVolume: 0.85,
+      ambientVolume: 0.65,
+      audioMuted: false,
     },
   };
 }
@@ -431,6 +437,11 @@ export function loadPlayerProfile(): PlayerProfile {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
+    const mergedSettings = {
+      ...fallback.settings,
+      ...(parsed.settings || {}),
+    };
+    mergedSettings.cameraMode = normalizeCameraMode(mergedSettings.cameraMode);
     return {
       ...fallback,
       ...parsed,
@@ -447,10 +458,7 @@ export function loadPlayerProfile(): PlayerProfile {
         ...fallback.customizations,
         ...(parsed.customizations || {}),
       },
-      settings: {
-        ...fallback.settings,
-        ...(parsed.settings || {}),
-      },
+      settings: mergedSettings,
     };
   } catch {
     return fallback;

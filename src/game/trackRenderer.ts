@@ -107,11 +107,40 @@ export function getOrBakeTrackSurface(track: TrackDefinition): BakedTrackSurface
   ctx.fillStyle = track.theme.grassPrimary;
   ctx.fillRect(bounds.minX, bounds.minY, worldWidth, worldHeight);
 
-  // 2. Deliberate topographic terrain bands (replaces random scattered AI noise rectangles)
+  // 2. Deliberate topographic terrain bands & circuit-specific biome ground details
   ctx.fillStyle = track.theme.grassSecondary;
   const bandStep = 160;
   for (let y = bounds.minY; y < bounds.maxY; y += bandStep) {
     ctx.fillRect(bounds.minX, y, worldWidth, 56);
+  }
+
+  // Circuit-specific terrain texture stratification (pixel-art contour beds, snow drifts, desert strata, forest clearings)
+  if (track.id === 'alpine_pass') {
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.14)';
+    for (let y = bounds.minY + 36; y < bounds.maxY; y += 220) {
+      for (let x = bounds.minX + 40; x < bounds.maxX; x += 280) {
+        ctx.fillRect(x, y, 160, 28);
+        ctx.fillRect(x + 24, y + 28, 96, 14);
+      }
+    }
+  } else if (track.id === 'desert_run') {
+    ctx.fillStyle = 'rgba(124, 45, 18, 0.24)';
+    for (let y = bounds.minY + 48; y < bounds.maxY; y += 200) {
+      ctx.fillRect(bounds.minX, y, worldWidth, 24);
+    }
+  } else if (track.id === 'forest_circuit') {
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
+    for (let y = bounds.minY + 60; y < bounds.maxY; y += 210) {
+      for (let x = bounds.minX + 60; x < bounds.maxX; x += 240) {
+        ctx.fillRect(x, y, 110, 48);
+      }
+    }
+  } else if (track.id === 'grand_prix_circuit') {
+    // FIA stadium mowed grass stripes
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    for (let x = bounds.minX; x < bounds.maxX; x += 140) {
+      ctx.fillRect(x, bounds.minY, 70, worldHeight);
+    }
   }
 
   // 3. Art-directed biome EnvironmentZones (Ocean water, sandy beaches, city blocks, dock aprons, canyon strata)
@@ -143,11 +172,14 @@ export function getOrBakeTrackSurface(track: TrackDefinition): BakedTrackSurface
     } else if (zone.type === 'city_plaza') {
       ctx.fillStyle = '#0d1424';
       ctx.fillRect(zone.x, zone.y, zone.width, zone.height);
-      // Structured urban block paving grid
+      // Structured urban block paving grid + neon reflection strips
       ctx.fillStyle = '#131c31';
       for (let py = zone.y + 24; py < zone.y + zone.height - 48; py += 120) {
         for (let px = zone.x + 24; px < zone.x + zone.width - 48; px += 140) {
           ctx.fillRect(px, py, 112, 92);
+          ctx.fillStyle = (px + py) % 280 === 0 ? 'rgba(34, 211, 238, 0.16)' : 'rgba(244, 63, 94, 0.14)';
+          ctx.fillRect(px + 8, py + 8, 96, 6);
+          ctx.fillStyle = '#131c31';
         }
       }
       ctx.strokeStyle = '#1e293b';
@@ -156,7 +188,7 @@ export function getOrBakeTrackSurface(track: TrackDefinition): BakedTrackSurface
     } else if (zone.type === 'dock_apron') {
       ctx.fillStyle = track.isNight ? '#111827' : '#334155';
       ctx.fillRect(zone.x, zone.y, zone.width, zone.height);
-      // Concrete dockyard slab expansion joints
+      // Concrete dockyard slab expansion joints & container bay markings
       ctx.strokeStyle = track.isNight ? '#1e293b' : '#475569';
       ctx.lineWidth = 3;
       for (let gx = zone.x + 120; gx < zone.x + zone.width; gx += 120) {
@@ -228,6 +260,19 @@ export function getOrBakeTrackSurface(track: TrackDefinition): BakedTrackSurface
   ctx.lineWidth = barrierHalfW * 2 - 4;
   ctx.strokeStyle = track.theme.grassSecondary;
   ctx.stroke();
+
+  // Circuit-specific FIA / Urban / Alpine run-off shoulder detailing
+  if (track.id === 'grand_prix_circuit') {
+    traceFullCenterline();
+    ctx.lineWidth = (track.roadWidth + 26) * 2;
+    ctx.strokeStyle = 'rgba(30, 58, 138, 0.55)';
+    ctx.stroke();
+  } else if (track.id === 'alpine_pass') {
+    traceFullCenterline();
+    ctx.lineWidth = (track.roadWidth + 24) * 2;
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+    ctx.stroke();
+  }
 
   // Gravel trap / verge transition strip bordering the road
   traceFullCenterline();
@@ -352,7 +397,7 @@ export function getOrBakeTrackSurface(track: TrackDefinition): BakedTrackSurface
     ctx.stroke();
   }
 
-  // 10. Center lane dashes
+  // 10. Center lane dashes & braking zone markers
   ctx.lineCap = 'butt';
   ctx.beginPath();
   for (let i = 0; i < n; i += 4) {
@@ -364,6 +409,19 @@ export function getOrBakeTrackSurface(track: TrackDefinition): BakedTrackSurface
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(226, 232, 240, 0.28)';
   ctx.stroke();
+
+  // Painted roadside braking zone strips approaching high-curvature corners
+  ctx.fillStyle = track.theme.accentGlow;
+  for (let i = 0; i < n; i += 6) {
+    const ahead = samples[(i + 6) % n];
+    if (Math.abs(ahead.curvature) > 0.00075 && Math.abs(samples[i].curvature) < 0.00045) {
+      const s = samples[i];
+      const outerSide = ahead.curvature > 0 ? -1 : 1;
+      const bx = s.x + s.nx * outerSide * (track.roadWidth + 14);
+      const by = s.y + s.ny * outerSide * (track.roadWidth + 14);
+      ctx.fillRect(bx - 5, by - 5, 10, 10);
+    }
+  }
 
   // 11. Starting Grid Slots painted behind Sample 0
   ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
@@ -389,7 +447,7 @@ export function getOrBakeTrackSurface(track: TrackDefinition): BakedTrackSurface
     ctx.restore();
   }
 
-  // 12. Checkered Start / Finish Line at Sample 0
+  // 12. Checkered Start / Finish Line & Overhead Gantry Shadow at Sample 0
   const startSample = samples[0];
   const startAngle = Math.atan2(startSample.ty, startSample.tx);
   ctx.save();
@@ -429,8 +487,114 @@ export function getOrBakeTrackSurface(track: TrackDefinition): BakedTrackSurface
 }
 
 /**
+ * Renders lightweight 2D parallax atmospheric layers & animated world-space trackside
+ * details (moving water ripples, pulsing neon/beacon pools, drifting 2D parallax clouds)
+ * without obscuring the racing surface.
+ */
+function renderAnimatedTrackDetailsInWorld(
+  ctx: CanvasRenderingContext2D,
+  track: TrackDefinition,
+  camera: CameraState,
+  timeSec: number
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(timeSec * 3.4);
+  const waveOffset = (timeSec * 28) % 84;
+
+  // 1. Animated water ripples inside visible water zones
+  for (const zone of track.zones) {
+    if (zone.type === 'water') {
+      if (
+        camera.x + 1200 < zone.x ||
+        camera.x - 1200 > zone.x + zone.width ||
+        camera.y + 1200 < zone.y ||
+        camera.y - 1200 > zone.y + zone.height
+      ) {
+        continue;
+      }
+      ctx.fillStyle = track.isNight
+        ? `rgba(56, 189, 248, ${(0.22 + pulse * 0.16).toFixed(2)})`
+        : `rgba(224, 242, 254, ${(0.35 + pulse * 0.2).toFixed(2)})`;
+      for (let wy = zone.y + 60; wy < zone.y + zone.height - 60; wy += 120) {
+        for (let wx = zone.x + 60; wx < zone.x + zone.width - 60; wx += 150) {
+          const animX = wx + waveOffset * (wy % 240 === 0 ? 1 : -1);
+          ctx.fillRect(animX, wy, 32, 4);
+        }
+      }
+    }
+  }
+
+  // 2. Pulsing night neon/floodlight road reflection pools & corner warning beacons
+  const samples = track.samples;
+  const n = samples.length;
+  const step = track.isNight ? 10 : 18;
+  for (let i = 0; i < n; i += step) {
+    const s = samples[i];
+    if (Math.abs(s.x - camera.x) > 950 || Math.abs(s.y - camera.y) > 950) continue;
+
+    if (track.isNight) {
+      const side = i % 20 === 0 ? 1 : -1;
+      const poolX = s.x + s.nx * side * (track.roadWidth * 0.62);
+      const poolY = s.y + s.ny * side * (track.roadWidth * 0.62);
+      const localPulse = 0.45 + 0.55 * Math.sin(timeSec * 4.2 + i * 0.7);
+      ctx.fillStyle =
+        track.id === 'neon_metropolis'
+          ? i % 20 === 0
+            ? `rgba(34, 211, 238, ${(0.1 + localPulse * 0.1).toFixed(2)})`
+            : `rgba(244, 63, 94, ${(0.1 + localPulse * 0.1).toFixed(2)})`
+          : `rgba(251, 146, 60, ${(0.11 + localPulse * 0.1).toFixed(2)})`;
+      ctx.fillRect(poolX - 18, poolY - 18, 36, 36);
+    } else if (Math.abs(s.curvature) > 0.00075) {
+      // Animated corner marshal / kerb warning beacon on sharp bends
+      const outerSide = s.curvature > 0 ? -1 : 1;
+      const bx = s.x + s.nx * outerSide * (track.roadWidth + track.barrierMargin + 4);
+      const by = s.y + s.ny * outerSide * (track.roadWidth + track.barrierMargin + 4);
+      const flash = Math.sin(timeSec * 6.5 + i) > 0;
+      ctx.fillStyle = flash ? '#facc15' : '#ea580c';
+      ctx.fillRect(bx - 4, by - 4, 8, 8);
+    }
+  }
+}
+
+/**
+ * Renders subtle 2D parallax cloud/mist shadow bands across the outer terrain
+ * that shift at a fraction of camera translation for 2.5D environmental depth.
+ */
+export function renderParallaxAtmosphereLayer(
+  ctx: CanvasRenderingContext2D,
+  track: TrackDefinition,
+  camera: CameraState,
+  viewportW: number,
+  viewportH: number,
+  timeSec: number
+): void {
+  ctx.save();
+  const driftX = (camera.x * 0.18 + timeSec * 14) % 320;
+  const driftY = (camera.y * 0.14 + timeSec * 8) % 240;
+
+  if (track.isNight) {
+    // Subtle city/harbour searchlight & atmospheric haze beams in outer margin
+    ctx.fillStyle =
+      track.id === 'neon_metropolis'
+        ? 'rgba(34, 211, 238, 0.035)'
+        : 'rgba(249, 115, 22, 0.035)';
+  } else if (track.id === 'desert_run') {
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.04)';
+  } else {
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.035)';
+  }
+
+  for (let y = -driftY; y < viewportH + 120; y += 240) {
+    for (let x = -driftX; x < viewportW + 160; x += 320) {
+      ctx.fillRect(x, y, 140, 28);
+      ctx.fillRect(x + 28, y + 28, 84, 16);
+    }
+  }
+  ctx.restore();
+}
+
+/**
  * Renders the continuous 2.5D racing circuit using the pre-baked static track surface
- * plus dynamic checkpoint gates and persistent tire skidmarks.
+ * plus animated 2D environmental layers, dynamic checkpoint gates, and persistent tire skidmarks.
  */
 export function renderContinuousTrack(
   ctx: CanvasRenderingContext2D,
@@ -439,7 +603,8 @@ export function renderContinuousTrack(
   skidmarks: Skidmark[],
   viewportW: number,
   viewportH: number,
-  showCheckpointGates = false
+  showCheckpointGates = false,
+  timeSec = 0
 ): void {
   // 1. Fill base biome terrain field outside world bounds
   ctx.fillStyle = track.theme.grassPrimary;
@@ -483,6 +648,9 @@ export function renderContinuousTrack(
     const dh = sh / scaleY;
     ctx.drawImage(baked.canvas, sx, sy, sw, sh, dx, dy, dw, dh);
   }
+
+  // 2b. Animated 2D world-space environmental details (water waves, neon reflection pools, corner beacons)
+  renderAnimatedTrackDetailsInWorld(ctx, track, camera, timeSec);
 
   // 3. Optional Checkpoint Arch Lines on Road
   if (showCheckpointGates) {

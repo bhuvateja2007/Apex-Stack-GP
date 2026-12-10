@@ -158,16 +158,41 @@ function generateBiomeProps(
     return false;
   }
 
+  function isTooCloseToExistingProp(px: number, py: number, minSpacing: number): boolean {
+    const minSq = minSpacing * minSpacing;
+    for (let i = 0; i < props.length; i++) {
+      const p = props[i];
+      const dx = p.x - px;
+      const dy = p.y - py;
+      if (dx * dx + dy * dy < minSq) return true;
+    }
+    return false;
+  }
+
   // 1. Place major structures along the start/finish straight and mid-track straights
-  const straightIndices = [6, 16, 26, Math.floor(n * 0.45), Math.floor(n * 0.5), n - 12, n - 22];
+  const straightIndices = [
+    4,
+    11,
+    18,
+    26,
+    Math.floor(n * 0.25),
+    Math.floor(n * 0.45),
+    Math.floor(n * 0.5),
+    Math.floor(n * 0.72),
+    n - 10,
+    n - 20,
+  ];
   straightIndices.forEach((idx, i) => {
     const s = samples[(idx + n) % n];
     const side = i % 2 === 0 ? 1 : -1;
-    const offset = roadHalfWidth + barrierMargin + 78;
+    const offset = roadHalfWidth + barrierMargin + 76;
     const px = s.x + s.nx * side * offset;
     const py = s.y + s.ny * side * offset;
     const type = rule.straightProps[i % rule.straightProps.length];
-    if (!isTooCloseToTrack(px, py, roadHalfWidth + barrierMargin + 38)) {
+    if (
+      !isTooCloseToTrack(px, py, roadHalfWidth + barrierMargin + 38) &&
+      !isTooCloseToExistingProp(px, py, 64)
+    ) {
       props.push({
         id: `struct_${i}`,
         type,
@@ -180,22 +205,30 @@ function generateBiomeProps(
     }
   });
 
-  // 2. Place corner roadside props (tire stacks, street lights, wooden fences, apex cones)
-  for (let i = 0; i < n; i += 5) {
+  // 2. Place corner roadside props (chevron signs, tire stacks, street lights, wooden fences, apex cones)
+  for (let i = 0; i < n; i += 4) {
     const s = samples[i];
-    if (Math.abs(s.curvature) > 0.00055 || i % 15 === 0) {
+    const absCurv = Math.abs(s.curvature);
+    if (absCurv > 0.0005 || i % 16 === 0) {
       const outerSide = s.curvature > 0 ? -1 : 1;
-      const offset = roadHalfWidth + barrierMargin + 10;
+      const offset = roadHalfWidth + barrierMargin + 12;
       const px = s.x + s.nx * outerSide * offset;
       const py = s.y + s.ny * outerSide * offset;
-      const type = rule.cornerInnerProps[(i + seedOffset) % rule.cornerInnerProps.length];
-      if (!isTooCloseToTrack(px, py, roadHalfWidth + 16)) {
+      const cornerStep = Math.floor(i / 4);
+      const type =
+        absCurv > 0.00035 && cornerStep % 3 === 0
+          ? 'chevron_sign'
+          : rule.cornerInnerProps[(cornerStep + seedOffset) % rule.cornerInnerProps.length];
+      if (
+        !isTooCloseToTrack(px, py, roadHalfWidth + 16) &&
+        !isTooCloseToExistingProp(px, py, 34)
+      ) {
         props.push({
           id: `corner_${i}`,
           type,
           x: px,
           y: py,
-          rotation: Math.atan2(s.ty, s.tx),
+          rotation: Math.atan2(s.ty, s.tx) + (outerSide > 0 ? Math.PI * 0.5 : -Math.PI * 0.5),
           scale: 1.0,
           variant: i % 3,
         });
@@ -203,17 +236,21 @@ function generateBiomeProps(
     }
   }
 
-  // 3. Place rich biome environmental scenery throughout surrounding terrain
+  // 3. Place rich biome environmental scenery throughout surrounding terrain (midground + outer background ring)
   for (let i = 0; i < n; i += rule.densityStep) {
     const s = samples[i];
+    const stepIdx = Math.floor(i / rule.densityStep);
     const pseudoRand = Math.abs(Math.sin(i * 12.9898 + seedOffset * 78.233));
-    const side = i % 2 === 0 ? 1 : -1;
-    const dist = minClearance + 42 + pseudoRand * 175;
+    const side = stepIdx % 2 === 0 ? 1 : -1;
+    const dist = minClearance + 48 + pseudoRand * 175;
     const px = s.x + s.nx * side * dist;
     const py = s.y + s.ny * side * dist;
 
-    if (!isTooCloseToTrack(px, py, minClearance + 18)) {
-      const type = rule.parklandProps[(i + seedOffset) % rule.parklandProps.length];
+    if (
+      !isTooCloseToTrack(px, py, minClearance + 18) &&
+      !isTooCloseToExistingProp(px, py, 76)
+    ) {
+      const type = rule.parklandProps[(stepIdx + seedOffset) % rule.parklandProps.length];
       props.push({
         id: `scenery_${i}`,
         type,
@@ -221,8 +258,31 @@ function generateBiomeProps(
         y: py,
         rotation: pseudoRand * Math.PI * 2,
         scale: 0.92 + (pseudoRand % 0.38),
-        variant: i % 4,
+        variant: stepIdx % 4,
       });
+    }
+
+    // Secondary outer-ring landmark layer for layered 2.5D depth
+    if (stepIdx % 2 === 0) {
+      const farSide = -side;
+      const farDist = minClearance + 170 + pseudoRand * 165;
+      const fx = s.x + s.nx * farSide * farDist;
+      const fy = s.y + s.ny * farSide * farDist;
+      if (
+        !isTooCloseToTrack(fx, fy, minClearance + 55) &&
+        !isTooCloseToExistingProp(fx, fy, 88)
+      ) {
+        const farType = rule.parklandProps[(stepIdx + seedOffset + 1) % rule.parklandProps.length];
+        props.push({
+          id: `far_scenery_${i}`,
+          type: farType,
+          x: fx,
+          y: fy,
+          rotation: ((pseudoRand * 3.7) % 1) * Math.PI * 2,
+          scale: 1.08 + (pseudoRand % 0.32),
+          variant: (stepIdx + 1) % 4,
+        });
+      }
     }
   }
 
@@ -324,7 +384,7 @@ export const TRACKS: TrackDefinition[] = [
     biome: 'Futuristic Night City',
     difficulty: 'Intermediate',
     description:
-      'Rain-slicked midnight avenues framed by illuminated neon skyscrapers, high-speed tunnel portals, and tight urban chicanes.',
+      'Rain-slicked midnight avenues framed by illuminated neon skyscrapers, glowing billboards, high-speed tunnel portals, and tight urban chicanes.',
     characteristics: ['Wet Asphalt Reflections', 'Subterranean Tunnel', '90° City Intersections'],
     requiredCareerTier: 1,
     defaultLaps: 3,
@@ -355,9 +415,9 @@ export const TRACKS: TrackDefinition[] = [
       { type: 'city_plaza', x: 350, y: 1150, width: 950, height: 600 },
     ],
     propRule: {
-      straightProps: ['neon_tower', 'neon_tower', 'control_tower'],
-      cornerInnerProps: ['street_light', 'tire_stack', 'street_light'],
-      parklandProps: ['neon_tower', 'neon_tower', 'street_light'],
+      straightProps: ['neon_tower', 'ad_billboard', 'control_tower', 'floodlight_tower'],
+      cornerInnerProps: ['street_light', 'chevron_sign', 'tire_stack', 'floodlight_tower'],
+      parklandProps: ['neon_tower', 'ad_billboard', 'street_light', 'spectator_stand'],
       densityStep: 6,
     },
     controlPoints: [
@@ -386,7 +446,7 @@ export const TRACKS: TrackDefinition[] = [
     biome: 'Snowy Mountain Pass',
     difficulty: 'Expert',
     description:
-      'Consecutive mountain hairpins, narrow cliffside guardrails, snow-dusted pine forests, and a steep downhill switchback sector.',
+      'Consecutive mountain hairpins, narrow cliffside guardrails, snow-dusted pine forests, ridge wind turbines, and a steep downhill switchback sector.',
     characteristics: ['Consecutive Hairpins', 'Downhill Touge Sector', 'Cold Alpine Grip'],
     requiredCareerTier: 1,
     defaultLaps: 3,
@@ -412,9 +472,9 @@ export const TRACKS: TrackDefinition[] = [
     seed: 202,
     bridgeRanges: [[0.52, 0.60]],
     propRule: {
-      straightProps: ['snow_pine', 'alpine_rock', 'pit_building'],
-      cornerInnerProps: ['alpine_rock', 'tire_stack', 'apex_cone'],
-      parklandProps: ['snow_pine', 'pine_tree', 'alpine_rock'],
+      straightProps: ['snow_pine', 'alpine_rock', 'pit_building', 'wind_turbine'],
+      cornerInnerProps: ['chevron_sign', 'alpine_rock', 'tire_stack', 'apex_cone'],
+      parklandProps: ['snow_pine', 'pine_tree', 'alpine_rock', 'wind_turbine'],
       densityStep: 5,
     },
     controlPoints: [
@@ -472,9 +532,9 @@ export const TRACKS: TrackDefinition[] = [
       { type: 'sand_beach', x: 350, y: -50, width: 320, height: 1400 },
     ],
     propRule: {
-      straightProps: ['beach_cabana', 'palm_tree', 'grandstand'],
-      cornerInnerProps: ['palm_tree', 'tire_stack', 'street_light'],
-      parklandProps: ['palm_tree', 'beach_cabana', 'alpine_rock'],
+      straightProps: ['beach_cabana', 'palm_tree', 'spectator_stand', 'ad_billboard'],
+      cornerInnerProps: ['palm_tree', 'chevron_sign', 'tire_stack', 'street_light'],
+      parklandProps: ['palm_tree', 'beach_cabana', 'wind_turbine', 'alpine_rock'],
       densityStep: 6,
     },
     controlPoints: [
@@ -499,7 +559,7 @@ export const TRACKS: TrackDefinition[] = [
     biome: 'Arid Canyon & Sand Dunes',
     difficulty: 'Intermediate',
     description:
-      'Blistering desert straights cutting through towering red sandstone mesas, saguaro cactus flats, and technical canyon hairpins.',
+      'Blistering desert straights cutting through towering red sandstone mesas, saguaro cactus flats, desert wind turbines, and technical canyon hairpins.',
     characteristics: ['Top-Speed Canyon Straights', 'Heavy Braking Zones', 'Blowing Desert Dust'],
     requiredCareerTier: 2,
     defaultLaps: 3,
@@ -528,9 +588,9 @@ export const TRACKS: TrackDefinition[] = [
       { type: 'canyon_rock', x: 450, y: 700, width: 700, height: 800 },
     ],
     propRule: {
-      straightProps: ['sandstone_mesa', 'pit_building', 'sandstone_mesa'],
-      cornerInnerProps: ['wooden_fence', 'apex_cone', 'tire_stack'],
-      parklandProps: ['cactus_saguaro', 'sandstone_mesa', 'cactus_saguaro'],
+      straightProps: ['sandstone_mesa', 'pit_building', 'ad_billboard', 'wind_turbine'],
+      cornerInnerProps: ['chevron_sign', 'wooden_fence', 'apex_cone', 'tire_stack'],
+      parklandProps: ['cactus_saguaro', 'sandstone_mesa', 'wind_turbine', 'cactus_saguaro'],
       densityStep: 6,
     },
     controlPoints: [
@@ -557,7 +617,7 @@ export const TRACKS: TrackDefinition[] = [
     biome: 'Heavy Industrial Complex',
     difficulty: 'Expert',
     description:
-      'Tight technical passages between stacked shipping containers, steel foundry warehouses, overhead cranes, and sharp drift chicanes.',
+      'Tight technical passages between stacked shipping containers, steel foundry warehouses, overhead cranes, floodlight towers, and sharp drift chicanes.',
     characteristics: ['Narrow Container Chicanes', '90° Technical Turns', 'Steel Barrier Corridors'],
     requiredCareerTier: 2,
     defaultLaps: 3,
@@ -583,9 +643,9 @@ export const TRACKS: TrackDefinition[] = [
     seed: 505,
     zones: [{ type: 'dock_apron', x: -600, y: 200, width: 1400, height: 1200 }],
     propRule: {
-      straightProps: ['factory_warehouse', 'shipping_container', 'harbor_crane'],
-      cornerInnerProps: ['apex_cone', 'tire_stack', 'shipping_container'],
-      parklandProps: ['shipping_container', 'factory_warehouse', 'harbor_crane'],
+      straightProps: ['factory_warehouse', 'shipping_container', 'harbor_crane', 'floodlight_tower'],
+      cornerInnerProps: ['chevron_sign', 'apex_cone', 'tire_stack', 'shipping_container'],
+      parklandProps: ['shipping_container', 'factory_warehouse', 'harbor_crane', 'floodlight_tower'],
       densityStep: 6,
     },
     controlPoints: [
@@ -640,11 +700,11 @@ export const TRACKS: TrackDefinition[] = [
     },
     seed: 606,
     bridgeRanges: [[0.46, 0.54]],
-     zones: [{ type: 'water', x: -150, y: 1200, width: 320, height: 650 }],
+    zones: [{ type: 'water', x: -150, y: 1200, width: 320, height: 650 }],
     propRule: {
-      straightProps: ['oak_tree', 'pine_tree', 'wooden_fence'],
-      cornerInnerProps: ['wooden_fence', 'alpine_rock', 'tire_stack'],
-      parklandProps: ['pine_tree', 'oak_tree', 'pine_tree'],
+      straightProps: ['oak_tree', 'pine_tree', 'spectator_stand', 'wooden_fence'],
+      cornerInnerProps: ['wooden_fence', 'chevron_sign', 'alpine_rock', 'tire_stack'],
+      parklandProps: ['pine_tree', 'oak_tree', 'pine_tree', 'alpine_rock'],
       densityStep: 4,
     },
     controlPoints: [
@@ -671,7 +731,7 @@ export const TRACKS: TrackDefinition[] = [
     biome: 'Professional Motorsport Stadium',
     difficulty: 'Intermediate',
     description:
-      'World-championship racing venue featuring full spectator grandstands, race control tower, pit lane buildings, fast Esses, and a technical hairpin.',
+      'World-championship racing venue featuring full spectator grandstands, race control tower, sponsorship billboards, pit lane buildings, fast Esses, and a technical hairpin.',
     characteristics: ['FIA Pit Lane & Grandstands', 'High-Speed Esses', 'Championship Hairpin'],
     requiredCareerTier: 3,
     defaultLaps: 3,
@@ -696,10 +756,10 @@ export const TRACKS: TrackDefinition[] = [
     },
     seed: 707,
     propRule: {
-      straightProps: ['grandstand', 'control_tower', 'pit_building'],
-      cornerInnerProps: ['tire_stack', 'apex_cone', 'tire_stack'],
-      parklandProps: ['grandstand', 'pine_tree', 'oak_tree'],
-      densityStep: 6,
+      straightProps: ['grandstand', 'control_tower', 'pit_building', 'ad_billboard'],
+      cornerInnerProps: ['chevron_sign', 'tire_stack', 'apex_cone', 'floodlight_tower'],
+      parklandProps: ['grandstand', 'spectator_stand', 'ad_billboard', 'pine_tree'],
+      densityStep: 5,
     },
     controlPoints: [
       { x: -350, y: 0 },
@@ -727,7 +787,7 @@ export const TRACKS: TrackDefinition[] = [
     biome: 'Underground Night Dockyard',
     difficulty: 'Expert',
     description:
-      'Neon-lit midnight shipping terminal with wet reflective dockyard asphalt, towering harbour cranes, and wide linked drift sweepers.',
+      'Neon-lit midnight shipping terminal with wet reflective dockyard asphalt, towering harbour cranes, stadium floodlight towers, and wide linked drift sweepers.',
     characteristics: ['Wide Linked Drift Zones', 'Wet Harbour Asphalt', 'Midnight Floodlights'],
     requiredCareerTier: 3,
     defaultLaps: 3,
@@ -756,9 +816,9 @@ export const TRACKS: TrackDefinition[] = [
       { type: 'dock_apron', x: -450, y: -100, width: 1550, height: 1850 },
     ],
     propRule: {
-      straightProps: ['harbor_crane', 'shipping_container', 'factory_warehouse'],
-      cornerInnerProps: ['street_light', 'tire_stack', 'apex_cone'],
-      parklandProps: ['shipping_container', 'harbor_crane', 'street_light'],
+      straightProps: ['harbor_crane', 'shipping_container', 'floodlight_tower', 'factory_warehouse'],
+      cornerInnerProps: ['floodlight_tower', 'chevron_sign', 'tire_stack', 'apex_cone'],
+      parklandProps: ['shipping_container', 'harbor_crane', 'floodlight_tower', 'ad_billboard'],
       densityStep: 5,
     },
     controlPoints: [

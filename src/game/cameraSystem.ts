@@ -1,7 +1,14 @@
 import { normalizeAngle } from './physicsEngine';
 import { CameraMode, CameraState, TrackDefinition, VehicleState } from './types';
 
-export function createCameraState(mode: CameraMode = 'oblique_360'): CameraState {
+export function normalizeCameraMode(mode: unknown): CameraMode {
+  if (mode === 'front_view' || mode === 'chase_cam') {
+    return 'front_view';
+  }
+  return 'mirror_view';
+}
+
+export function createCameraState(mode: CameraMode = 'mirror_view'): CameraState {
   return {
     x: 0,
     y: 0,
@@ -11,7 +18,7 @@ export function createCameraState(mode: CameraMode = 'oblique_360'): CameraState
     shakeTrauma: 0,
     shakeOffsetX: 0,
     shakeOffsetY: 0,
-    mode,
+    mode: normalizeCameraMode(mode),
     lookAheadX: 0,
     lookAheadY: 0,
     viewportZoomScale: 1.0,
@@ -23,7 +30,8 @@ export function addCameraTrauma(camera: CameraState, amount: number): void {
 }
 
 /**
- * Updates the 2.5D camera to smoothly follow the player vehicle or pan around the circuit on the Title Screen.
+ * Updates the 2.5D camera to smoothly follow the player vehicle in either `mirror_view`
+ * or `front_view`, or pan around the circuit on the Title Screen.
  *
  * Uses frame-rate-independent exponential decay (`1 - Math.exp(-lambda * dt)`), sub-frame interpolated
  * vehicle coordinates (`renderX`, `renderY`, `renderHeading`), a low-pass filtered look-ahead vector,
@@ -87,35 +95,42 @@ export function updateCamera(
   const dirX = blendedDirX / dirLen;
   const dirY = blendedDirY / dirLen;
 
+  const isFrontView = camera.mode === 'front_view';
+
   // Controlled look-ahead low-pass filtered independently so rapid steering taps or drifts never jerk the camera
-  const lookAheadDist = Math.min(64, targetVehicle.absSpeed * 0.095);
-  const targetLookX = dirX * lookAheadDist;
-  const targetLookY = dirY * lookAheadDist;
-  const lookLerp = 1 - Math.exp(-6.5 * dt);
+  const lookAheadDist = isFrontView
+    ? 78 + Math.min(76, targetVehicle.absSpeed * 0.115)
+    : Math.min(64, targetVehicle.absSpeed * 0.095);
+  const targetLookX = (isFrontView ? headingDirX : dirX) * lookAheadDist;
+  const targetLookY = (isFrontView ? headingDirY : dirY) * lookAheadDist;
+  const lookLerp = 1 - Math.exp(-(isFrontView ? 11.5 : 6.5) * dt);
   camera.lookAheadX = (camera.lookAheadX ?? 0) + (targetLookX - (camera.lookAheadX ?? 0)) * lookLerp;
   camera.lookAheadY = (camera.lookAheadY ?? 0) + (targetLookY - (camera.lookAheadY ?? 0)) * lookLerp;
 
   const desiredX = vxPos + camera.lookAheadX;
   const desiredY = vyPos + camera.lookAheadY;
 
-  const posSmoothing = 1 - Math.exp(-15.0 * dt);
+  const posSmoothing = 1 - Math.exp(-(isFrontView ? 18.0 : 15.0) * dt);
   camera.x += (desiredX - camera.x) * posSmoothing;
   camera.y += (desiredY - camera.y) * posSmoothing;
 
   // Speed-responsive zoom integrated with viewportZoomScale so camera.zoom converges monotonically
   const speedFrac = Math.min(1, targetVehicle.absSpeed / 840);
-  const baseTargetZoom = 1.12 - speedFrac * 0.16;
+  const baseTargetZoom = isFrontView
+    ? 1.24 - speedFrac * 0.14
+    : 1.12 - speedFrac * 0.16;
   const targetZoom = baseTargetZoom * viewportZoomScale;
-  const zoomLerp = 1 - Math.exp(-5.0 * dt);
+  const zoomLerp = 1 - Math.exp(-5.5 * dt);
   camera.zoom += (targetZoom - camera.zoom) * zoomLerp;
 
-  if (camera.mode === 'chase_cam') {
+  if (isFrontView) {
+    // Front-of-vehicle camera oriented with the vehicle's forward heading looking straight ahead up the screen
     const desiredYaw = vHeading + Math.PI * 0.5;
     const yawDiff = normalizeAngle(desiredYaw - camera.yaw);
-    const yawLerp = 1 - Math.exp(-6.0 * dt);
+    const yawLerp = 1 - Math.exp(-11.5 * dt);
     camera.yaw = normalizeAngle(camera.yaw + yawDiff * yawLerp);
   } else {
-    // Steady oblique 360° 2.5D angle so steering never oscillates the track horizon
+    // MIRROR VIEW: Steady forward-following 2.5D driving perspective paired with the live top-center rear-view mirror
     const desiredYaw = -0.18;
     const yawDiff = normalizeAngle(desiredYaw - camera.yaw);
     const yawLerp = 1 - Math.exp(-6.5 * dt);

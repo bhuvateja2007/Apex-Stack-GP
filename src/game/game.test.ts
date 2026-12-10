@@ -7,7 +7,13 @@ import test from 'node:test';
 import vercelMpHandler, { normalizeVercelMultiplayerUrl } from '../../api/mp';
 import { AuthoritativeMultiplayerServer } from '../server/multiplayerBackend';
 import { computeOpponentAiInput } from './aiController';
-import { addCameraTrauma, createCameraState, updateCamera } from './cameraSystem';
+import { CIRCUIT_MUSIC_PROFILES, soundEngine } from './audioSystem';
+import {
+  addCameraTrauma,
+  createCameraState,
+  normalizeCameraMode,
+  updateCamera,
+} from './cameraSystem';
 import { CAREER_SERIES, evaluateAndRecordSession, loadPlayerProfile } from './careerSystem';
 import { InputController } from './inputSystem';
 import {
@@ -1332,7 +1338,7 @@ test('camera stability: stationary lock, monotonic zoom convergence under mobile
     heading: grid[0].heading,
     totalLaps: 3,
   });
-  const cam = createCameraState('oblique_360');
+  const cam = createCameraState('mirror_view');
   cam.x = car.x;
   cam.y = car.y;
 
@@ -1645,4 +1651,188 @@ test('rate-limit resilience: Retry-After parsing, exponential backoff with jitte
     await new Promise<void>((resolve) => mockSrv.close(() => resolve()));
   }
 });
+
+test('two-camera system: strictly enforces mirror_view and front_view modes, normalizes legacy values, and preserves vehicle physics during live camera switching', () => {
+  assert.equal(normalizeCameraMode('mirror_view'), 'mirror_view');
+  assert.equal(normalizeCameraMode('front_view'), 'front_view');
+  assert.equal(normalizeCameraMode('oblique_360'), 'mirror_view');
+  assert.equal(normalizeCameraMode('chase_cam'), 'front_view');
+  assert.equal(normalizeCameraMode(undefined), 'mirror_view');
+
+  const track = getTrackById('grand_prix_circuit');
+  const grid = getStartingGridPositions(track, 1)[0];
+  const car = createVehicleState({
+    id: 'cam_switch_car',
+    specId: 'valkyrie_gp',
+    name: 'YOU',
+    isPlayer: true,
+    x: grid.x,
+    y: grid.y,
+    heading: grid.heading,
+    totalLaps: 3,
+  });
+
+  // Accelerate for 30 frames in mirror_view
+  const cam = createCameraState('mirror_view');
+  cam.x = car.x;
+  cam.y = car.y;
+  for (let i = 0; i < 30; i++) {
+    stepVehiclePhysics(
+      car,
+      { up: true, down: false, left: false, right: false, handbrake: false },
+      track,
+      1 / 60
+    );
+    updateCamera(cam, car, track, 1 / 60, false, i / 60, 1.0);
+  }
+  assert.equal(cam.mode, 'mirror_view');
+  assert.equal(cam.yaw, -0.18, 'mirror_view should maintain fixed oblique 2.5D yaw (-0.18)');
+
+  // Record exact vehicle physics state before switching camera
+  const beforeSwitch = {
+    x: car.x,
+    y: car.y,
+    speed: car.speed,
+    heading: car.heading,
+    lap: car.lap,
+    totalRaceProgress: car.totalRaceProgress,
+    gear: car.gear,
+  };
+
+  // Switch camera live to front_view without resetting vehicle state
+  cam.mode = 'front_view';
+  assert.equal(car.x, beforeSwitch.x);
+  assert.equal(car.y, beforeSwitch.y);
+  assert.equal(car.speed, beforeSwitch.speed);
+  assert.equal(car.heading, beforeSwitch.heading);
+  assert.equal(car.lap, beforeSwitch.lap);
+  assert.equal(car.totalRaceProgress, beforeSwitch.totalRaceProgress);
+  assert.equal(car.gear, beforeSwitch.gear);
+
+  // Advance camera in front_view and verify forward-looking yaw alignment and extended look-ahead
+  for (let i = 0; i < 45; i++) {
+    updateCamera(cam, car, track, 1 / 60, false, (30 + i) / 60, 1.0);
+  }
+  const expectedFrontYaw = car.heading + Math.PI * 0.5;
+  const yawDiff = Math.abs(
+    Math.atan2(Math.sin(cam.yaw - expectedFrontYaw), Math.cos(cam.yaw - expectedFrontYaw))
+  );
+  assert.ok(
+    yawDiff < 0.08,
+    `front_view camera yaw should align with vehicle forward heading + PI/2 (diff=${yawDiff})`
+  );
+  const aheadDist = Math.hypot(cam.x - car.x, cam.y - car.y);
+  assert.ok(
+    aheadDist > 18,
+    `front_view camera should look ahead down the track from the front of the car (dist=${aheadDist})`
+  );
+});
+
+test('upgraded 8-circuit 2.5D environments: all circuits include new roadside structures, corner chevrons, and strict track clearance', () => {
+  const newLandmarkTypes = new Set([
+    'ad_billboard',
+    'chevron_sign',
+    'spectator_stand',
+    'floodlight_tower',
+    'wind_turbine',
+  ]);
+  const observedNewTypes = new Set<string>();
+
+  for (const track of TRACKS) {
+    assert.ok(
+      track.props.length >= 45,
+      `${track.name} should have rich multi-layer 2.5D roadside props (got ${track.props.length})`
+    );
+    let trackHasNewProp = false;
+    for (const p of track.props) {
+      if (newLandmarkTypes.has(p.type)) {
+        observedNewTypes.add(p.type);
+        trackHasNewProp = true;
+      }
+    }
+    assert.equal(
+      trackHasNewProp,
+      true,
+      `${track.name} must include upgraded 2.5D motorsport/biome roadside structures`
+    );
+
+    // Every single prop must remain outside the driveable asphalt surface
+    for (const prop of track.props) {
+      const proj = queryTrackProjection(track, prop.x, prop.y);
+      assert.ok(
+        proj.absLateralDist > track.roadWidth,
+        `Prop ${prop.id} (${prop.type}) on ${track.name} must not obstruct the road`
+      );
+    }
+  }
+
+  for (const requiredType of newLandmarkTypes) {
+    assert.equal(
+      observedNewTypes.has(requiredType),
+      true,
+      `Upgraded 2.5D prop type '${requiredType}' must be present across the 8 circuits`
+    );
+  }
+});
+
+test('original 8-circuit electronic soundtrack profiles and 4-channel audio mixer volume clamping', () => {
+  const expectedCircuitIds = [
+    'neon_metropolis',
+    'alpine_pass',
+    'coastline_drive',
+    'desert_run',
+    'industrial_district',
+    'forest_circuit',
+    'grand_prix_circuit',
+    'night_drift_docks',
+  ] as const;
+
+  const uniqueBpmValues = new Set<number>();
+  for (const trackId of expectedCircuitIds) {
+    const profile = CIRCUIT_MUSIC_PROFILES[trackId];
+    assert.ok(profile, `Missing electronic music profile for ${trackId}`);
+    assert.ok(profile.bpm >= 120 && profile.bpm <= 145, `${trackId} BPM should be electronic racing tempo`);
+    assert.equal(profile.padChord.length, 4, `${trackId} must have a 4-voice atmospheric pad chord`);
+    assert.equal(profile.bassNotes.length, 16, `${trackId} must have a 16-step bass pattern`);
+    assert.equal(profile.leadNotes.length, 16, `${trackId} must have a 16-step synth lead pattern`);
+    assert.equal(profile.highLeadNotes.length, 16, `${trackId} must have a 16-step high-intensity lead pattern`);
+    assert.equal(profile.kickPattern.length, 16, `${trackId} must have a 16-step kick drum pattern`);
+    assert.equal(profile.snarePattern.length, 16, `${trackId} must have a 16-step snare drum pattern`);
+    assert.equal(profile.hatPattern.length, 16, `${trackId} must have a 16-step hi-hat pattern`);
+    uniqueBpmValues.add(profile.bpm);
+  }
+  assert.ok(uniqueBpmValues.size >= 6, 'Circuit compositions should have distinct tempos and identities');
+
+  // Verify 4-channel audio mixer state and clamping
+  const sfx = soundEngine;
+  sfx.setVolumes({
+    masterVolume: 0.75,
+    musicVolume: 0.6,
+    vehicleVolume: 0.9,
+    ambientVolume: 0.55,
+  });
+  assert.deepEqual(sfx.getVolumes(), {
+    masterVolume: 0.75,
+    musicVolume: 0.6,
+    vehicleVolume: 0.9,
+    ambientVolume: 0.55,
+    audioMuted: false,
+  });
+
+  // Out-of-bounds volume values must clamp cleanly to [0, 1]
+  sfx.setVolumes({
+    masterVolume: 1.8,
+    musicVolume: -0.4,
+    vehicleVolume: 0.85,
+    ambientVolume: 2.5,
+  });
+  assert.deepEqual(sfx.getVolumes(), {
+    masterVolume: 1,
+    musicVolume: 0,
+    vehicleVolume: 0.85,
+    ambientVolume: 1,
+    audioMuted: false,
+  });
+});
+
 

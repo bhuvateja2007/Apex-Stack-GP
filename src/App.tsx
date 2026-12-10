@@ -34,6 +34,7 @@ import {
 import { TRACKS } from './game/trackSystem';
 import {
   AiDifficulty,
+  CameraMode,
   CareerEvent,
   GameMode,
   GraphicsQuality,
@@ -50,7 +51,7 @@ import { VEHICLES } from './game/vehicles';
 const INITIAL_TELEMETRY: RaceTelemetry = {
   gameState: 'title',
   gameMode: 'circuit_race',
-  cameraMode: 'oblique_360',
+  cameraMode: 'mirror_view',
   trackId: TRACKS[0].id,
   trackName: TRACKS[0].name,
   activeCareerEventId: null,
@@ -99,8 +100,11 @@ export default function App() {
   const [selectedMode, setSelectedMode] = useState<GameMode>('circuit_race');
   const [activeCareerEvent, setActiveCareerEvent] = useState<CareerEvent | null>(null);
   const [activeTab, setActiveTab] = useState<MainMenuTab>(() => parsedRoute.tab || 'maps');
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [telemetry, setTelemetry] = useState<RaceTelemetry>(INITIAL_TELEMETRY);
+  const [isMuted, setIsMuted] = useState<boolean>(() => Boolean(profileRef.current.settings.audioMuted));
+  const [telemetry, setTelemetry] = useState<RaceTelemetry>(() => ({
+    ...INITIAL_TELEMETRY,
+    cameraMode: profileRef.current.settings.cameraMode,
+  }));
   const [portraitOverride, setPortraitOverride] = useState<boolean>(false);
   const [skipTutorialByParam] = useState<boolean>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -258,6 +262,16 @@ export default function App() {
       canvas,
       (nextTelemetry) => {
         setTelemetry(nextTelemetry);
+        if (nextTelemetry.cameraMode !== profileRef.current.settings.cameraMode) {
+          const updatedProf: PlayerProfile = {
+            ...profileRef.current,
+            settings: {
+              ...profileRef.current.settings,
+              cameraMode: nextTelemetry.cameraMode,
+            },
+          };
+          syncProfile(updatedProf);
+        }
       },
       (summary) => {
         const currentProf = profileRef.current;
@@ -298,10 +312,18 @@ export default function App() {
     updateCanvasSize();
 
     const initialVehicle = VEHICLES[0];
+    soundEngine.setVolumes({
+      masterVolume: profileRef.current.settings.masterVolume,
+      musicVolume: profileRef.current.settings.musicVolume,
+      vehicleVolume: profileRef.current.settings.vehicleVolume,
+      ambientVolume: profileRef.current.settings.ambientVolume,
+      audioMuted: profileRef.current.settings.audioMuted,
+    });
     engine.configureSession({
       vehicleId: initialVehicle.id,
       trackId: TRACKS[0].id,
       gameMode: 'circuit_race',
+      cameraMode: profileRef.current.settings.cameraMode,
       aiDifficulty: profileRef.current.settings.aiDifficulty,
       weatherParticles: profileRef.current.settings.weatherParticles,
       graphicsQuality: profileRef.current.settings.graphicsQuality,
@@ -505,6 +527,7 @@ export default function App() {
   const handleUpdateSettings = (partial: {
     aiDifficulty?: AiDifficulty;
     weatherParticles?: boolean;
+    cameraMode?: CameraMode;
     graphicsQuality?: GraphicsQuality;
     controlSize?: TouchControlSize;
     controlOpacity?: number;
@@ -513,6 +536,11 @@ export default function App() {
     steeringSensitivity?: number;
     vibrationEnabled?: boolean;
     tutorialCompleted?: boolean;
+    masterVolume?: number;
+    musicVolume?: number;
+    vehicleVolume?: number;
+    ambientVolume?: number;
+    audioMuted?: boolean;
   }) => {
     const current = profileRef.current;
     const nextSettings = {
@@ -524,7 +552,21 @@ export default function App() {
       settings: nextSettings,
     };
     syncProfile(next);
+    soundEngine.setVolumes({
+      masterVolume: nextSettings.masterVolume,
+      musicVolume: nextSettings.musicVolume,
+      vehicleVolume: nextSettings.vehicleVolume,
+      ambientVolume: nextSettings.ambientVolume,
+      audioMuted: nextSettings.audioMuted,
+    });
+    if (partial.audioMuted !== undefined) {
+      setIsMuted(Boolean(partial.audioMuted));
+    }
+    if (partial.cameraMode) {
+      engineRef.current?.setCameraMode(partial.cameraMode);
+    }
     engineRef.current?.configureSession({
+      cameraMode: nextSettings.cameraMode,
       aiDifficulty: nextSettings.aiDifficulty,
       weatherParticles: nextSettings.weatherParticles,
       graphicsQuality: nextSettings.graphicsQuality,
@@ -542,9 +584,17 @@ export default function App() {
     engineRef.current?.startNewRace();
   };
 
+  const handleToggleCameraMode = () => {
+    const nextMode = engineRef.current?.toggleCameraMode();
+    if (nextMode) {
+      handleUpdateSettings({ cameraMode: nextMode });
+    }
+  };
+
   const handleToggleMute = () => {
     const muted = soundEngine.toggleMute();
     setIsMuted(muted);
+    handleUpdateSettings({ audioMuted: muted });
   };
 
   const handleReturnToMpLobby = async () => {
@@ -647,7 +697,7 @@ export default function App() {
               onSelectMode={handleSelectMode}
               onLaunchCareerEvent={handleLaunchCareerEvent}
               onUpdateSettings={handleUpdateSettings}
-              onToggleCameraMode={() => engineRef.current?.toggleCameraMode()}
+              onToggleCameraMode={handleToggleCameraMode}
               onToggleMute={handleToggleMute}
               onStartRace={handleStartRace}
             />
@@ -676,7 +726,7 @@ export default function App() {
               connectionState={connectionState}
               isMuted={isMuted}
               onToggleMute={handleToggleMute}
-              onToggleCamera={() => engineRef.current?.toggleCameraMode()}
+              onToggleCamera={handleToggleCameraMode}
               onResetCar={() => engineRef.current?.resetPlayerToTrack()}
               onPause={() => engineRef.current?.pauseGame()}
             />

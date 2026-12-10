@@ -1,6 +1,12 @@
 import { computeOpponentAiInput } from './aiController';
 import { soundEngine } from './audioSystem';
-import { addCameraTrauma, createCameraState, updateCamera, worldToScreen25D } from './cameraSystem';
+import {
+  addCameraTrauma,
+  createCameraState,
+  normalizeCameraMode,
+  updateCamera,
+  worldToScreen25D,
+} from './cameraSystem';
 import { InputController } from './inputSystem';
 import {
   multiplayerClient,
@@ -15,10 +21,11 @@ import {
 } from './physicsEngine';
 import {
   prewarmTrackPropSprites,
+  renderFrontViewVehicleHood,
   renderSpriteStackedProp,
   renderSpriteStackedVehicle,
 } from './spriteStackRenderer';
-import { renderContinuousTrack } from './trackRenderer';
+import { renderContinuousTrack, renderParallaxAtmosphereLayer } from './trackRenderer';
 import { getStartingGridPositions, getTrackById, queryTrackProjection } from './trackSystem';
 import {
   AiDifficulty,
@@ -121,7 +128,7 @@ export class RacingGameEngine {
     this.ctx = canvas.getContext('2d')!;
     this.input = new InputController();
     this.track = getTrackById('neon_metropolis');
-    this.camera = createCameraState('oblique_360');
+    this.camera = createCameraState('mirror_view');
     this.onTelemetryUpdate = onTelemetryUpdate;
     this.onSessionComplete = onSessionComplete;
 
@@ -247,6 +254,7 @@ export class RacingGameEngine {
     vehicleId?: string;
     trackId?: string;
     gameMode?: GameMode;
+    cameraMode?: CameraMode;
     aiDifficulty?: AiDifficulty;
     weatherParticles?: boolean;
     graphicsQuality?: GraphicsQuality;
@@ -262,6 +270,9 @@ export class RacingGameEngine {
     if (config.vehicleId) this.selectedVehicleId = config.vehicleId;
     if (config.trackId) this.track = getTrackById(config.trackId);
     if (config.gameMode) this.gameMode = config.gameMode;
+    if (config.cameraMode) {
+      this.camera.mode = normalizeCameraMode(config.cameraMode);
+    }
     if (config.aiDifficulty) this.aiDifficulty = config.aiDifficulty;
     if (config.weatherParticles !== undefined) {
       this.weatherParticlesEnabled = config.weatherParticles;
@@ -441,7 +452,7 @@ export class RacingGameEngine {
     this.camera.lookAheadY = 0;
     this.camera.zoom = 1.12 * this.getViewportZoomScale();
     this.camera.yaw =
-      this.camera.mode === 'chase_cam' ? playerCar.heading + Math.PI * 0.5 : -0.18;
+      this.camera.mode === 'front_view' ? playerCar.heading + Math.PI * 0.5 : -0.18;
 
     if (room.raceStartTimestamp) {
       const remainingSec =
@@ -562,10 +573,25 @@ export class RacingGameEngine {
     this.broadcastTelemetry(true);
   }
 
-  public toggleCameraMode(): CameraMode {
-    this.camera.mode = this.camera.mode === 'oblique_360' ? 'chase_cam' : 'oblique_360';
+  public setCameraMode(mode: CameraMode): CameraMode {
+    this.camera.mode = normalizeCameraMode(mode);
+    const player = this.getPlayerVehicle();
+    if (player && this.gameState !== 'title') {
+      const vHeading = player.renderHeading ?? player.heading;
+      if (this.camera.mode === 'front_view') {
+        this.camera.yaw = vHeading + Math.PI * 0.5;
+      } else {
+        this.camera.yaw = -0.18;
+      }
+    }
     this.broadcastTelemetry(true);
     return this.camera.mode;
+  }
+
+  public toggleCameraMode(): CameraMode {
+    const nextMode: CameraMode =
+      this.camera.mode === 'mirror_view' ? 'front_view' : 'mirror_view';
+    return this.setCameraMode(nextMode);
   }
 
   public resetPlayerToTrack(): void {
@@ -689,7 +715,7 @@ export class RacingGameEngine {
     this.camera.lookAheadY = 0;
     this.camera.zoom = (isTitleShowcase ? 1.05 : 1.12) * this.getViewportZoomScale();
     this.camera.yaw =
-      this.camera.mode === 'chase_cam'
+      this.camera.mode === 'front_view'
         ? playerCar.heading + Math.PI * 0.5
         : -0.18;
 
@@ -787,6 +813,15 @@ export class RacingGameEngine {
 
     const standings = this.computeSortedStandings();
     const playerRow = standings.find((s) => s.isPlayer) || standings[0];
+    const isVictory = Boolean(playerRow && playerRow.position <= 2 && !player?.eliminated);
+    soundEngine.playRaceFinishFanfare(isVictory);
+    soundEngine.setMusicContext({
+      trackId: this.track.id,
+      gameState: 'gameover',
+      isCountdown: false,
+      speedRatio: 0.25,
+      isFinalLap: false,
+    });
     const distanceMeters = Math.round(
       this.track.totalLength * Math.max(1, player?.totalRaceProgress || 1)
     );
@@ -850,6 +885,13 @@ export class RacingGameEngine {
       (this.gameState === 'playing' && this.overlayHoldActive && !this.isMultiplayerRace)
     ) {
       soundEngine.pauseLoops();
+      soundEngine.setMusicContext({
+        trackId: this.track.id,
+        gameState: this.gameState,
+        isCountdown: false,
+        speedRatio: 0,
+        isFinalLap: false,
+      });
       return;
     }
 
@@ -974,6 +1016,21 @@ export class RacingGameEngine {
       this.getViewportZoomScale()
     );
 
+    const speedRatio = player ? Math.min(1, player.absSpeed / 780) : 0;
+    const isFinalLap = Boolean(
+      player &&
+        this.gameState === 'playing' &&
+        player.totalLaps > 1 &&
+        player.lap >= player.totalLaps
+    );
+    soundEngine.setMusicContext({
+      trackId: this.track.id,
+      gameState: this.gameState,
+      isCountdown: this.gameState === 'playing' && this.countdownTimer > 0,
+      speedRatio,
+      isFinalLap,
+    });
+
     if (player && this.gameState === 'playing') {
       soundEngine.updateContinuousVehicleAudio(
         player.rpm,
@@ -981,8 +1038,12 @@ export class RacingGameEngine {
         player.drift.isDrifting,
         player.drift.driftAngle,
         player.surface,
-        true
+        true,
+        player.gear,
+        player.speed,
+        player.brakeInput
       );
+      soundEngine.updateEnvironmentAmbience(this.track.id, speedRatio, true);
 
       // 15Hz Real-Time Multiplayer Telemetry Transmission
       if (this.isMultiplayerRace) {
@@ -1009,6 +1070,12 @@ export class RacingGameEngine {
           });
         }
       }
+    } else {
+      soundEngine.updateEnvironmentAmbience(
+        this.track.id,
+        0.15,
+        this.gameState === 'title' && !this.overlayHoldActive
+      );
     }
 
     this.telemetryBroadcastTimer += dt;
@@ -1236,10 +1303,155 @@ export class RacingGameEngine {
     ctx.restore();
   }
 
+  /**
+   * Renders a live top-center 2.5D Rear-View Mirror onto the 2D Canvas when in `MIRROR VIEW`
+   * ('mirror_view') camera mode, showing the track, roadside structures, and trailing vehicles
+   * behind the player car.
+   */
+  private renderRearViewMirror(w: number, h: number): void {
+    const player = this.getPlayerVehicle();
+    if (!player) return;
+
+    const isNarrow = w < 520;
+    const mirrorW = Math.round(Math.max(132, Math.min(236, w * (isNarrow ? 0.42 : 0.27))));
+    const mirrorH = Math.round(Math.max(38, Math.min(54, h * 0.095)));
+    const mirrorX = Math.round((w - mirrorW) * 0.5);
+    const mirrorY = isNarrow ? Math.round(Math.min(62, h * 0.1)) : 8;
+
+    const px = player.renderX ?? player.x;
+    const py = player.renderY ?? player.y;
+    const vHeading = player.renderHeading ?? player.heading;
+
+    // Rear-facing 2.5D camera looking backward down the circuit behind the player vehicle
+    const rearCam: CameraState = {
+      x: px - Math.cos(vHeading) * 72,
+      y: py - Math.sin(vHeading) * 72,
+      yaw: normalizeAngle(vHeading - Math.PI * 0.5),
+      zoom: this.camera.zoom * 0.68,
+      pitchScale: 0.54,
+      shakeTrauma: 0,
+      shakeOffsetX: 0,
+      shakeOffsetY: 0,
+      mode: 'mirror_view',
+      lookAheadX: 0,
+      lookAheadY: 0,
+      viewportZoomScale: this.camera.viewportZoomScale,
+    };
+
+    const ctx = this.ctx;
+    ctx.save();
+
+    // Outer motorsport mirror housing shadow
+    ctx.fillStyle = 'rgba(6, 9, 15, 0.85)';
+    ctx.fillRect(mirrorX - 3, mirrorY - 3, mirrorW + 6, mirrorH + 6);
+
+    // Clip to mirror glass interior and horizontally reflect so left/right behind the driver match a real rear-view mirror
+    ctx.beginPath();
+    ctx.rect(mirrorX, mirrorY, mirrorW, mirrorH);
+    ctx.clip();
+
+    ctx.save();
+    ctx.translate(mirrorX + mirrorW * 0.5, mirrorY + mirrorH * 0.5);
+    ctx.scale(-1, 1);
+    ctx.translate(-mirrorW * 0.5, -mirrorH * 0.5);
+
+    renderContinuousTrack(
+      ctx,
+      this.track,
+      rearCam,
+      this.skidmarks,
+      mirrorW,
+      mirrorH,
+      false,
+      this.tourTime + this.raceTimer
+    );
+
+    type MirrorItem =
+      | { kind: 'car'; sy: number; sx: number; vehicle: VehicleState }
+      | { kind: 'prop'; sy: number; sx: number; prop: TrackDefinition['props'][number] };
+
+    const mirrorItems: MirrorItem[] = [];
+    const cullPad = 70;
+
+    for (let i = 0; i < this.track.props.length; i += 2) {
+      const prop = this.track.props[i];
+      if (Math.abs(prop.x - rearCam.x) > 650 || Math.abs(prop.y - rearCam.y) > 650) continue;
+      const { sx, sy } = worldToScreen25D(prop.x, prop.y, rearCam, mirrorW, mirrorH);
+      if (sx >= -cullPad && sx <= mirrorW + cullPad && sy >= -cullPad && sy <= mirrorH + cullPad) {
+        mirrorItems.push({ kind: 'prop', sx, sy, prop });
+      }
+    }
+
+    for (const vehicle of this.vehicles) {
+      if (vehicle.id === player.id) continue;
+      const vx = vehicle.renderX ?? vehicle.x;
+      const vy = vehicle.renderY ?? vehicle.y;
+      const { sx, sy } = worldToScreen25D(vx, vy, rearCam, mirrorW, mirrorH);
+      if (sx >= -cullPad && sx <= mirrorW + cullPad && sy >= -cullPad && sy <= mirrorH + cullPad) {
+        mirrorItems.push({ kind: 'car', sx, sy, vehicle });
+      }
+    }
+
+    mirrorItems.sort((a, b) => a.sy - b.sy);
+
+    for (const item of mirrorItems) {
+      if (item.kind === 'prop') {
+        renderSpriteStackedProp(
+          ctx,
+          item.prop,
+          item.sx,
+          item.sy,
+          rearCam.yaw,
+          rearCam.pitchScale,
+          rearCam.zoom
+        );
+      } else {
+        const spec = getVehicleSpec(item.vehicle.specId);
+        renderSpriteStackedVehicle(
+          ctx,
+          item.vehicle,
+          spec,
+          item.sx,
+          item.sy,
+          rearCam.yaw,
+          rearCam.pitchScale,
+          rearCam.zoom,
+          this.track.isNight && this.graphicsQuality !== 'performance'
+        );
+      }
+    }
+
+    ctx.restore();
+
+    // Subtle top mirror glass glare strip
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.08)';
+    ctx.fillRect(mirrorX, mirrorY, mirrorW, 6);
+
+    ctx.restore();
+
+    // Crisp pixel-art bezel & REAR MIRROR caption
+    ctx.save();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(mirrorX - 0.5, mirrorY - 0.5, mirrorW + 1, mirrorH + 1);
+
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
+    ctx.fillRect(mirrorX + mirrorW * 0.5 - 36, mirrorY + mirrorH - 11, 72, 11);
+    ctx.fillStyle = '#bae6fd';
+    ctx.font = '700 8px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('REAR MIRROR', mirrorX + mirrorW * 0.5, mirrorY + mirrorH - 3);
+    ctx.restore();
+  }
+
   private render(): void {
     const w = this.canvas.width;
     const h = this.canvas.height;
     if (w === 0 || h === 0) return;
+
+    const activeTimeSec = this.tourTime + this.raceTimer;
+    const isFrontViewGameplay =
+      this.gameState !== 'title' && this.camera.mode === 'front_view';
 
     renderContinuousTrack(
       this.ctx,
@@ -1248,8 +1460,13 @@ export class RacingGameEngine {
       this.skidmarks,
       w,
       h,
-      this.gameMode === 'checkpoint_challenge'
+      this.gameMode === 'checkpoint_challenge',
+      activeTimeSec
     );
+
+    if (this.graphicsQuality !== 'performance') {
+      renderParallaxAtmosphereLayer(this.ctx, this.track, this.camera, w, h, activeTimeSec);
+    }
 
     type RenderItem =
       | { kind: 'car'; sy: number; sx: number; vehicle: VehicleState }
@@ -1267,6 +1484,10 @@ export class RacingGameEngine {
     }
 
     for (const vehicle of this.vehicles) {
+      if (isFrontViewGameplay && vehicle.isPlayer) {
+        // In FRONT VIEW, the player's front hood & fenders are anchored at the bottom-center of the frame
+        continue;
+      }
       const vx = vehicle.renderX ?? vehicle.x;
       const vy = vehicle.renderY ?? vehicle.y;
       const { sx, sy } = worldToScreen25D(vx, vy, this.camera, w, h);
@@ -1354,7 +1575,27 @@ export class RacingGameEngine {
       }
     }
 
+    if (isFrontViewGameplay) {
+      const player = this.getPlayerVehicle();
+      if (player) {
+        const spec = getVehicleSpec(player.specId);
+        renderFrontViewVehicleHood(
+          this.ctx,
+          player,
+          spec,
+          w * 0.5,
+          h * 0.86,
+          this.camera.zoom,
+          this.track.isNight && this.graphicsQuality !== 'performance'
+        );
+      }
+    }
+
     this.renderWeatherOverlay(w, h);
+
+    if (this.gameState !== 'title' && this.camera.mode === 'mirror_view') {
+      this.renderRearViewMirror(w, h);
+    }
   }
 
   private computeSortedStandings() {

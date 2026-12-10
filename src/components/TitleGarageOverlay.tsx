@@ -65,6 +65,7 @@ interface TitleGarageOverlayProps {
   onUpdateSettings: (partial: {
     aiDifficulty?: AiDifficulty;
     weatherParticles?: boolean;
+    cameraMode?: CameraMode;
     graphicsQuality?: GraphicsQuality;
     controlSize?: TouchControlSize;
     controlOpacity?: number;
@@ -73,6 +74,11 @@ interface TitleGarageOverlayProps {
     steeringSensitivity?: number;
     vibrationEnabled?: boolean;
     tutorialCompleted?: boolean;
+    masterVolume?: number;
+    musicVolume?: number;
+    vehicleVolume?: number;
+    ambientVolume?: number;
+    audioMuted?: boolean;
   }) => void;
   onToggleCameraMode: () => void;
   onToggleMute: () => void;
@@ -957,6 +963,187 @@ export const TitleGarageOverlay: React.FC<TitleGarageOverlayProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {/* Camera Angle Selector: Exclusively MIRROR VIEW and FRONT VIEW */}
+              <div
+                data-testid="camera-mode-selector"
+                className="p-2.5 bg-slate-900/90 border border-slate-800 rounded sm:col-span-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+                  <span className="text-[10px] text-slate-400 font-bold">
+                    DRIVING CAMERA ANGLE (2D / 2.5D PERSPECTIVE)
+                  </span>
+                  <span className="text-[10px] text-sky-400 font-bold">
+                    {cameraMode === 'mirror_view'
+                      ? 'MIRROR VIEW · FORWARD + REAR MIRROR'
+                      : 'FRONT VIEW · FRONT HOOD PERSPECTIVE'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="camera-mode-mirror_view"
+                    onClick={() => {
+                      soundEngine.playUiClick(690);
+                      onUpdateSettings({ cameraMode: 'mirror_view' });
+                    }}
+                    className={`py-2 px-2.5 rounded font-bold uppercase text-[10px] border cursor-pointer text-left transition-colors ${
+                      cameraMode === 'mirror_view'
+                        ? 'bg-sky-600 border-sky-300 text-white'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    <div className="font-extrabold">01. MIRROR VIEW</div>
+                    <div className="text-[9px] opacity-85 font-normal">
+                      2.5D driving view + live rear-view mirror
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="camera-mode-front_view"
+                    onClick={() => {
+                      soundEngine.playUiClick(690);
+                      onUpdateSettings({ cameraMode: 'front_view' });
+                    }}
+                    className={`py-2 px-2.5 rounded font-bold uppercase text-[10px] border cursor-pointer text-left transition-colors ${
+                      cameraMode === 'front_view'
+                        ? 'bg-sky-600 border-sky-300 text-white'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    <div className="font-extrabold">02. FRONT VIEW</div>
+                    <div className="text-[9px] opacity-85 font-normal">
+                      Front-of-vehicle perspective looking ahead
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* 4-Channel Audio Mixer & Circuit Electronic Soundtrack Panel */}
+              <div
+                data-testid="audio-mixer-panel"
+                className="p-2.5 bg-slate-900/90 border border-slate-800 rounded sm:col-span-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+                  <div>
+                    <div className="text-[10px] text-slate-400 font-bold">
+                      4-CHANNEL AUDIO MIXER &amp; ELECTRONIC SOUNDTRACK
+                    </div>
+                    <div className="text-[10px] text-emerald-400 font-bold">
+                      {soundEngine.getCircuitMusicProfile(selectedTrack.id).title} ·{' '}
+                      {soundEngine.getCircuitMusicProfile(selectedTrack.id).style}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="mixer-mute-btn"
+                    onClick={() => {
+                      onToggleMute();
+                    }}
+                    className={`px-2.5 py-1 rounded font-bold text-[10px] border cursor-pointer ${
+                      isMuted
+                        ? 'bg-red-600 border-red-400 text-white'
+                        : 'bg-emerald-700/80 border-emerald-400 text-white'
+                    }`}
+                  >
+                    {isMuted ? 'AUDIO MUTED (UNMUTE)' : 'AUDIO ACTIVE (MUTE)'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* Master Volume */}
+                  <div className="bg-slate-950/70 border border-slate-800 rounded p-2">
+                    <div className="flex items-center justify-between text-[10px] text-slate-300 mb-1">
+                      <span>MASTER VOLUME</span>
+                      <span className="text-white font-bold">
+                        {Math.round((profile.settings.masterVolume ?? 0.8) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      data-testid="slider-master-volume"
+                      aria-label="Master volume"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={profile.settings.masterVolume ?? 0.8}
+                      onChange={(e) =>
+                        onUpdateSettings({ masterVolume: Number(e.target.value) })
+                      }
+                      className="w-full accent-emerald-400 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Music Volume */}
+                  <div className="bg-slate-950/70 border border-slate-800 rounded p-2">
+                    <div className="flex items-center justify-between text-[10px] text-slate-300 mb-1">
+                      <span>ELECTRONIC MUSIC</span>
+                      <span className="text-sky-400 font-bold">
+                        {Math.round((profile.settings.musicVolume ?? 0.7) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      data-testid="slider-music-volume"
+                      aria-label="Music volume"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={profile.settings.musicVolume ?? 0.7}
+                      onChange={(e) =>
+                        onUpdateSettings({ musicVolume: Number(e.target.value) })
+                      }
+                      className="w-full accent-sky-400 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Vehicle SFX Volume */}
+                  <div className="bg-slate-950/70 border border-slate-800 rounded p-2">
+                    <div className="flex items-center justify-between text-[10px] text-slate-300 mb-1">
+                      <span>VEHICLE ENGINE &amp; TIRES</span>
+                      <span className="text-amber-400 font-bold">
+                        {Math.round((profile.settings.vehicleVolume ?? 0.85) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      data-testid="slider-vehicle-volume"
+                      aria-label="Vehicle sound effects volume"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={profile.settings.vehicleVolume ?? 0.85}
+                      onChange={(e) =>
+                        onUpdateSettings({ vehicleVolume: Number(e.target.value) })
+                      }
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Environmental Ambience Volume */}
+                  <div className="bg-slate-950/70 border border-slate-800 rounded p-2">
+                    <div className="flex items-center justify-between text-[10px] text-slate-300 mb-1">
+                      <span>CIRCUIT AMBIENCE</span>
+                      <span className="text-red-400 font-bold">
+                        {Math.round((profile.settings.ambientVolume ?? 0.65) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      data-testid="slider-ambient-volume"
+                      aria-label="Environmental ambience volume"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={profile.settings.ambientVolume ?? 0.65}
+                      onChange={(e) =>
+                        onUpdateSettings({ ambientVolume: Number(e.target.value) })
+                      }
+                      className="w-full accent-red-400 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Touch Control Layout (Right-Handed Recommended vs Left-Handed) */}
               <div className="p-2.5 bg-slate-900/90 border border-slate-800 rounded">
                 <div className="text-[10px] text-slate-400 mb-1.5">
@@ -1168,7 +1355,7 @@ export const TitleGarageOverlay: React.FC<TitleGarageOverlayProps> = ({
                     }}
                     className="py-1.5 px-2 rounded font-bold text-[10px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer"
                   >
-                    CAM: {cameraMode === 'oblique_360' ? '360°' : 'CHASE'}
+                    CAM: {cameraMode === 'mirror_view' ? 'MIRROR VIEW' : 'FRONT VIEW'}
                   </button>
                   <button
                     type="button"

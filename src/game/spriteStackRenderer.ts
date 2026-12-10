@@ -583,6 +583,147 @@ export function getOrBuildPropSlices(type: PropType): CachedPropSlices {
       }
       slices.push(c);
     }
+  } else if (type === 'ad_billboard') {
+    width = 32;
+    height = 12;
+    sliceStep = 2.6;
+    for (let z = 0; z < 10; z++) {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d')!;
+      if (z === 0) {
+        ctx.fillStyle = 'rgba(6, 9, 15, 0.48)';
+        ctx.fillRect(2, 2, 28, 8);
+      } else if (z <= 3) {
+        // Twin steel support pylons
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(5, 4, 4, 4);
+        ctx.fillRect(23, 4, 4, 4);
+      } else {
+        // Illuminated motorsport sponsorship board
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(2, 3, 28, 6);
+        ctx.fillStyle = z === 4 || z === 9 ? '#f43f5e' : '#f8fafc';
+        ctx.fillRect(3, 4, 26, 4);
+        if (z >= 6 && z <= 7) {
+          ctx.fillStyle = '#0284c7';
+          ctx.fillRect(5, 4, 10, 4);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(17, 5, 10, 2);
+        }
+      }
+      slices.push(c);
+    }
+  } else if (type === 'chevron_sign') {
+    width = 16;
+    height = 10;
+    sliceStep = 2.2;
+    for (let z = 0; z < 7; z++) {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d')!;
+      if (z === 0) {
+        ctx.fillStyle = 'rgba(6, 9, 15, 0.4)';
+        ctx.fillRect(2, 2, 12, 6);
+      } else if (z <= 2) {
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(3, 4, 2, 2);
+        ctx.fillRect(11, 4, 2, 2);
+      } else {
+        // High-contrast yellow/black corner chevron sign
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(2, 3, 12, 4);
+        ctx.fillStyle = '#facc15';
+        const shift = z % 2 === 0 ? 0 : 2;
+        ctx.fillRect(3 + shift, 3, 3, 4);
+        ctx.fillRect(9 + shift, 3, 3, 4);
+      }
+      slices.push(c);
+    }
+  } else if (type === 'spectator_stand') {
+    width = 28;
+    height = 16;
+    sliceStep = 2.5;
+    for (let z = 0; z < 8; z++) {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d')!;
+      if (z === 0) {
+        ctx.fillStyle = 'rgba(6, 9, 15, 0.46)';
+        ctx.fillRect(1, 1, 26, 14);
+      } else if (z <= 5) {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(2, 2, 24, 12);
+        const rowY = 2 + z * 2;
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(3, rowY, 22, 2);
+        const fanPalette = ['#38bdf8', '#f43f5e', '#facc15', '#4ade80', '#f8fafc'];
+        for (let fx = 4; fx < 24; fx += 3) {
+          ctx.fillStyle = fanPalette[(fx + z) % fanPalette.length];
+          ctx.fillRect(fx, rowY, 2, 2);
+        }
+      } else {
+        // Team canopy awning
+        ctx.fillStyle = z === 7 ? '#f8fafc' : '#0ea5e9';
+        ctx.fillRect(2, 2, 24, 10);
+      }
+      slices.push(c);
+    }
+  } else if (type === 'floodlight_tower') {
+    width = 16;
+    height = 16;
+    sliceStep = 3.1;
+    for (let z = 0; z < 12; z++) {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d')!;
+      if (z === 0) {
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
+        ctx.fillRect(1, 1, 14, 14);
+      } else if (z <= 9) {
+        ctx.fillStyle = z % 2 === 0 ? '#64748b' : '#94a3b8';
+        ctx.fillRect(6, 6, 4, 4);
+      } else {
+        // High-intensity stadium halide light bank
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(2, 5, 12, 6);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(3, 6, 10, 4);
+      }
+      slices.push(c);
+    }
+  } else if (type === 'wind_turbine') {
+    width = 22;
+    height = 22;
+    sliceStep = 3.2;
+    for (let z = 0; z < 13; z++) {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d')!;
+      if (z === 0) {
+        ctx.fillStyle = 'rgba(6, 9, 15, 0.38)';
+        ctx.fillRect(5, 5, 12, 12);
+      } else if (z <= 9) {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(9, 9, 4, 4);
+      } else if (z === 10) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(7, 8, 8, 6);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(10, 10, 2, 2);
+      } else {
+        // Aerodynamic rotor blades
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(2, 10, 18, 2);
+        ctx.fillRect(10, 2, 2, 18);
+      }
+      slices.push(c);
+    }
   } else {
     // pit_building, control_tower, factory_warehouse
     width = 30;
@@ -903,3 +1044,74 @@ export function renderGarageVehiclePreview(
     }
   }
 }
+
+/**
+ * Renders the front-of-vehicle pixel-art hood, front fenders, windshield cowl, and
+ * forward headlight beams at the bottom-center of the viewport for `FRONT VIEW` ('front_view')
+ * camera mode while preserving the 16-slice pixel-art vehicle palette & livery.
+ */
+export function renderFrontViewVehicleHood(
+  ctx: CanvasRenderingContext2D,
+  vehicle: VehicleState,
+  spec: VehicleSpec,
+  screenX: number,
+  screenY: number,
+  zoom: number,
+  isNight = false
+): void {
+  const cached = getOrBuildVehicleSlices(spec, vehicle.customization);
+  const steerTilt = (vehicle.steerInput || 0) * 0.085;
+  const pixelScale = 2.95 * zoom;
+  const sliceVerticalStep = 2.35 * zoom;
+  const pitchScale = 0.66;
+
+  const drawW = cached.width * pixelScale;
+  const drawH = cached.height * pixelScale;
+  const halfW = drawW * 0.5;
+  const halfH = drawH * 0.5;
+
+  // In vehicle sprite space, +X is the front nose. Rotating by -Math.PI * 0.5 points the nose straight UP (-Y).
+  const relativeAngle = -Math.PI * 0.5 + steerTilt;
+  const sinA = Math.sin(relativeAngle);
+  const cosA = Math.cos(relativeAngle);
+  const invPitch = 1 / pitchScale;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(screenX, screenY);
+  ctx.scale(1, pitchScale);
+  ctx.rotate(relativeAngle);
+
+  if (isNight) {
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(drawW * 0.36, -drawH * 0.32);
+    ctx.lineTo(drawW * 2.2, -drawH * 0.95);
+    ctx.lineTo(drawW * 2.2, drawH * 0.95);
+    ctx.lineTo(drawW * 0.36, drawH * 0.32);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Render the lower-to-mid hood & front fender slices (z = 1..9) so the forward hood frames the bottom of the screen without the roof blocking the track ahead
+  const maxHoodSlice = Math.min(cached.normalSlices.length - 1, 9);
+  for (let z = 1; z <= maxHoodSlice; z++) {
+    const topSlice = cached.normalSlices[z];
+    const sideSubSlice = cached.shadedSlices[z];
+
+    const subH = (z - 0.5) * sliceVerticalStep * invPitch;
+    ctx.drawImage(sideSubSlice, -subH * sinA - halfW, -subH * cosA - halfH, drawW, drawH);
+
+    const layerH = z * sliceVerticalStep * invPitch;
+    ctx.drawImage(topSlice, -layerH * sinA - halfW, -layerH * cosA - halfH, drawW, drawH);
+  }
+
+  if (vehicle.hitFlashTimer > 0) {
+    ctx.globalAlpha = Math.min(0.6, vehicle.hitFlashTimer * 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-halfW * 0.5, -halfH * 0.7, drawW * 0.9, drawH * 1.4);
+  }
+
+  ctx.restore();
+}
+

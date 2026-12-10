@@ -648,7 +648,11 @@ export const RacingHud: React.FC<RacingHudProps> = ({
         <div
           data-testid="hud-top-center"
           className={`flex flex-col items-center justify-start justify-self-center gap-1 text-center ${
-            isNarrowPortrait ? 'w-full order-3' : ''
+            isNarrowPortrait
+              ? 'w-full order-3 pt-11'
+              : telemetry.cameraMode === 'mirror_view'
+                ? 'pt-14 sm:pt-16'
+                : ''
           }`}
         >
           {/* Active Drift Score & Multiplier Pill */}
@@ -717,25 +721,29 @@ export const RacingHud: React.FC<RacingHudProps> = ({
           className="flex items-start justify-end gap-1.5 sm:gap-2 justify-self-end"
         >
           <div className="flex items-center gap-1 pointer-events-auto">
-            {/* Camera View Toggle [C] */}
+            {/* Camera View Toggle [C]: MIRROR VIEW / FRONT VIEW */}
             <button
               type="button"
               tabIndex={-1}
+              data-testid="hud-camera-btn"
               aria-label={`Switch camera mode (current: ${
-                telemetry.cameraMode === 'oblique_360' ? '360 Oblique 2.5D' : 'Chase 2.5D'
+                telemetry.cameraMode === 'mirror_view' ? 'MIRROR VIEW' : 'FRONT VIEW'
               })`}
               onClick={(e) => {
                 e.currentTarget.blur();
                 soundEngine.playUiClick(700);
                 onToggleCamera();
               }}
-              className="h-7 sm:h-8 px-2 bg-slate-950/86 hover:bg-slate-900 border border-slate-700 rounded flex items-center gap-1 text-[10px] sm:text-xs font-mono-tabular text-slate-200 cursor-pointer whitespace-nowrap shrink-0"
+              className="h-7 sm:h-8 px-1.5 sm:px-2 bg-slate-950/86 hover:bg-slate-900 border border-slate-700 rounded flex items-center gap-1 text-[10px] sm:text-xs font-mono-tabular font-bold text-slate-200 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current text-sky-400">
+              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current text-sky-400 shrink-0">
                 <path d="M4 6h10v3l6-3v12l-6-3v3H4V6zm2 2v8h6V8H6z" />
               </svg>
-              <span className="hidden md:inline">
-                {telemetry.cameraMode === 'oblique_360' ? '360°' : 'CHASE'}
+              <span className="inline sm:hidden">
+                {telemetry.cameraMode === 'mirror_view' ? 'MIRROR' : 'FRONT'}
+              </span>
+              <span className="hidden sm:inline">
+                {telemetry.cameraMode === 'mirror_view' ? 'MIRROR VIEW' : 'FRONT VIEW'}
               </span>
             </button>
 

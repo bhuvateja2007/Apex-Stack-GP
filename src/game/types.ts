@@ -10,7 +10,7 @@ export type GameMode =
   | 'championship'
   | 'free_drive';
 
-export type CameraMode = 'oblique_360' | 'chase_cam';
+export type CameraMode = 'mirror_view' | 'front_view';
 
 export type WeatherEffect = 'clear' | 'night_rain' | 'alpine_snow' | 'desert_dust' | 'forest_breeze';
 
@@ -175,7 +175,12 @@ export type PropType =
   | 'harbor_crane'
   | 'beach_cabana'
   | 'wooden_fence'
-  | 'apex_cone';
+  | 'apex_cone'
+  | 'ad_billboard'
+  | 'chevron_sign'
+  | 'spectator_stand'
+  | 'floodlight_tower'
+  | 'wind_turbine';
 
 export interface SceneryProp {
   id: string;
@@ -372,6 +377,11 @@ export interface PlayerProfile {
     steeringSensitivity: number;
     vibrationEnabled: boolean;
     tutorialCompleted: boolean;
+    masterVolume: number;
+    musicVolume: number;
+    vehicleVolume: number;
+    ambientVolume: number;
+    audioMuted: boolean;
   };
 }
 
